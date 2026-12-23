@@ -36,3 +36,29 @@ test('Flight stays centered on a high-density phone display', async ({ browser, 
   }
   await page.close();
 });
+
+test('Contact work drives launch independently of the target', async ({page}) => {
+  await page.goto('src/nospin.html');
+  const check = await page.evaluate(() => {
+    const launch = () => [release.vx, release.vy, release.omega];
+    const initial = launch();
+    const energy = .5*(mass*release.s**2+inertia*release.omega**2)
+      + mass*9.81*(release.y-contact[0].y);
+    const error = Math.abs(energy-release.work);
+    const jump = Math.abs(frames[0].s-contact.at(-2).s);
+    const carry = motion(.025).x-motion(0).x;
+    const same = ['x','y','a','vx','vy','omega'].every(k=>frames[0][k]===release[k]);
+    document.querySelector('#distance').value='12';
+    prepare();
+    const distant = launch();
+    document.querySelector('#speed').value='70';
+    prepare();
+    return {error, jump, carry, same, initial, distant, slower:launch()};
+  });
+  expect(check.error).toBeLessThan(.00001);
+  expect(check.jump).toBeLessThan(.2);
+  expect(check.carry).toBeGreaterThan(0);
+  expect(check.same).toBe(true);
+  expect(check.distant).toEqual(check.initial);
+  expect(check.slower[0]).toBeLessThan(check.initial[0]);
+});

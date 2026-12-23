@@ -112,20 +112,84 @@ function placeFinger(){
  $('#finger').disabled=!extended
  $('#pad').style.visibility=extended?'visible':'hidden'
 }
-let release
-function pose(progress,render=false){
- let x=-.70,y=1.55,a=0
- links.forEach(({group,length},i)=>{
-  const goal=+joints[i].value
-  a+=rad*(goal+([0,90,goal][i]-goal)*(1-progress))
-  if(render){
-   group.position.set(x,y,0)
-   group.rotation.z=a
+// Prescribed planar arm motion. Coordinates are shoulder translation,
+ // upper-arm, forearm and hand absolute angles. Time in seconds.
+let release, duration, motion, contact
+function buildMotion(effort, grip, finger){
+ const [upper,bend,flex]=joints.map(el=>+el.value*rad)
+ const fore=upper+bend
+ const end=[-.57,upper,fore,fore+flex]
+ const rate=effort/100
+ const start=[-.83,-38*rad,106*rad,85*rad]
+ const rest=[-.74,-32*rad,75*rad,52*rad]
+ // The grip changes how much of the forearm turn reaches the hand.
+ const transmission=[.035,.24,.13][grip]
+ const spin=-24*transmission+(grip===0?finger*.001*.045/inertia:0)
+ const slope=[2.6,10.5,-24,spin]
+ duration=Math.round(270/rate)
+ return function(seconds,render=false){
+  const time=seconds*rate
+  let x,y=1.53,a
+  const q=end.map((value,i)=>{
+   if(time>=0){
+    // Smooth braking with continued motion after separation.
+    const stop=[.085,.07,.072,.08][i]
+    const t=Math.min(time,stop)
+    return value+slope[i]*t*(1-t/(2*stop))
+   }
+   if(time<-.08){
+    const u=Math.max(0,(time+.27)/.19)
+    return rest[i]+(start[i]-rest[i])*u*u*(3-2*u)
+   }
+   const u=1+time/.08
+   return start[i]+(value-start[i])*u*u*(3-2*u)+slope[i]*.08*u*u*(u-1)
+  })
+  x=q[0]
+  links.forEach(({group,length},i)=>{
+   a=q[i+1]
+   if(render){
+    group.position.set(x,y,0)
+    group.rotation.z=a
+   }
+   x+=length*Math.cos(a)
+   y+=length*Math.sin(a)
+  })
+  return {x,y,a}
+ }
+}
+// Compliant grasp. Translational and torsional spring-dampers represent
+// the combined contact of the palm and fingers. Integrate at 10 kHz.
+function heldStates(){
+ const states=[]
+ const steps=10,h=dt/steps,g=9.81
+ const stiffness=55000, damping=1.6*Math.sqrt(stiffness*mass)
+ const twist=120, rotationalDamping=1.6*Math.sqrt(twist*inertia)
+ let hand=motion(-duration*dt)
+ let {x,y,a}=hand
+ y-=mass*g/stiffness
+ let vx=0,vy=0,omega=0,work=0
+ for(let i=-duration;i<=0;i++){
+  let fx=0,fy=mass*g
+  if(i>-duration) for(let j=1;j<=steps;j++){
+   const next=motion((i-1)*dt+j*h)
+   fx=stiffness*(hand.x-x)+damping*((next.x-hand.x)/h-vx)
+   fy=stiffness*(hand.y-y)+damping*((next.y-hand.y)/h-vy)
+   const torque=twist*(hand.a-a)+rotationalDamping*((next.a-hand.a)/h-omega)
+   const dx=h*(vx+.5*h*fx/mass)
+   const dy=h*(vy+.5*h*(fy/mass-g))
+   const da=h*(omega+.5*h*torque/inertia)
+   work+=fx*dx+fy*dy+torque*da
+   x+=dx
+   y+=dy
+   a+=da
+   vx+=h*fx/mass
+   vy+=h*(fy/mass-g)
+   omega+=h*torque/inertia
+   hand=next
   }
-  x+=length*Math.cos(a)
-  y+=length*Math.sin(a)
- })
- return {x,y,a}
+  states.push({x,y,a,vx,vy,omega,work,force:Math.hypot(fx,fy),s:Math.hypot(vx,vy),t:i*dt,result:i<-duration*80/270?'Nápřah':'Záběr'})
+ }
+ return states
 }
 $('#reset').onclick=()=>{
  joints.forEach(el=>el.value=el.defaultValue)
@@ -135,17 +199,16 @@ function prepare(){
  playing=false
  index=0
  placeFinger()
- release=pose(1)
+
  d=+$('#distance').value
  target.position.x=d
  const f=+$('#finger').value,v=+$('#speed').value
  $('#pad').setAttribute('transform','translate('+(150+f)+' 1)')
- document.querySelectorAll('output').forEach((o,i)=>o.value=[d.toFixed(1)+' m',(f>0?'+':'')+f+' mm',v+' m/s',...joints.map(el=>el.value+'°')][i])
- // Profile inertia, transverse finger impulse and residual wrist rotation.
- const [wrist,impulse]=[[-.48,.085],[-3.4,.03],[-1.65,.12]][$('#grip').selectedIndex]
- const omega=wrist+($('#finger').disabled?0:f*.001*impulse/inertia)
- const angle=.5*Math.asin(Math.min(1,9.81*(d-release.x)/v**2))
- let vx=v*Math.cos(angle),vy=v*Math.sin(angle),x=release.x,y=release.y
+ document.querySelectorAll('output').forEach((o,i)=>o.value=[d.toFixed(1)+' m',(f>0?'+':'')+f+' mm',v+' %',...joints.map(el=>el.value+'°')][i])
+ motion=buildMotion(v,$('#grip').selectedIndex,f)
+ contact=heldStates()
+ release=contact.at(-1)
+ let {vx,vy,x,y,omega}=release
  frames=[]
  for(let i=0;i<4000;i++){
   const t=i*dt,a=release.a+omega*t,s=Math.hypot(vx,vy),c=Math.cos(a)
@@ -155,7 +218,7 @@ function prepare(){
   if(x+end*c>=d && Math.abs(edge-1.5)<=.6){
    result=Math.abs(a-release.a)>170*Math.PI/180?'Překročena rotace 170°':c>.866?'Zásah špičkou':'Odraz od terče'
   }else if(y<=.02+Math.max(butt*Math.sin(a),-tip*Math.sin(a))||x>d+.2)result='Mimo terč'
-  frames.push({x,y,a,s,t,result})
+  frames.push({x,y,a,s,t,result,vx,vy,omega})
   if(result)break
   // Quadratic drag with orientation-dependent projected area.
   const k=.5*1.225*(.00015+area/1e6*Math.abs(Math.sin(a-Math.atan2(vy,vx))))*s/mass
@@ -171,14 +234,17 @@ function prepare(){
 }
 function draw(){
  const winding=index<0
- const progress=winding?1+index/300:1
- const hand=pose(progress*progress,true)
- const {x,y,a,s,t,result}=winding?{...hand,s:0,t:0,result:'Nápřah'}:frames[Math.floor(index)]
+ const sample=Math.floor(index)
+ const hand=motion(sample*dt,true)
+ const state=winding?contact[sample+duration]:frames[sample]
+ const {x,y,a,s,t,result}=state
+ const energy=.5*(mass*s*s+inertia*state.omega**2)
+ $('#physics').textContent='Energie '+energy.toFixed(1)+' J  ·  Síla ruky '+Math.round(state.force||0)+' N'
  knife.position.set(x,y,0)
  knife.rotation.z=a
  trail.geometry.setDrawRange(0,Math.max(0,Math.floor(index)+1))
  $('#result').textContent=result
- stats[0].textContent=t.toFixed(3)+' s'
+ stats[0].textContent=Math.max(0,t).toFixed(3)+' s'
  stats[1].textContent=s.toFixed(1)+' m/s'
  stats[2].textContent=(winding?0:(a-release.a)/rad).toFixed(1)+'°'
  // Scale the tracking distance with the shorter edge on portrait screens.
@@ -234,7 +300,7 @@ function tick(now){
 }
 $('#go').onclick=()=>{
  if(!playing && matchMedia('(max-width:800px)').matches)$('article').scrollIntoView({block:'start'})
- if(index===frames.length-1||index===0)index=-300
+ if(index===frames.length-1||index===0)index=-duration
  cancelAnimationFrame(request)
  playing=!playing
  $('#go').textContent=playing?'Pozastavit':'Pokračovat'
