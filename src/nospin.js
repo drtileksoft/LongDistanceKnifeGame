@@ -52,13 +52,13 @@ outline.setFromPoints(points.map(([x,r])=>new T.Vector2((x-center)/1000,r/1000))
 const hole=new T.Path()
 hole.absarc(.014-butt,0,.0035,0,Math.PI*2)
 outline.holes.push(hole)
-mesh(knife,new T.ExtrudeGeometry(outline,{depth:thickness,bevelEnabled:false}),0xc6ced1,0,0,-thickness/2)
+mesh(knife,new T.ExtrudeGeometry(outline,{depth:thickness,bevelEnabled:false}),0xe7f2fa,0,0,-thickness/2)
 $('#profile').setAttribute('points',points.map(([x,r])=>[150+(x-center),54-r]).join(' '))
 $('#hole').setAttribute('cx',164-center)
 $('#balance').textContent=Math.round(center)+' mm'
 const trail=new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({color:0xffbb52}))
 scene.add(trail)
-let frames,index=0,playing=false,view=0,yaw=0,d
+let frames,index=0,playing=false,view=5,yaw=0,d
 const dt=.001,stats=document.querySelectorAll('b')
 const rad=Math.PI/180
 const joints=['shoulder','elbow','wrist'].map(id=>$('#'+id))
@@ -181,6 +181,15 @@ function draw(){
  stats[0].textContent=t.toFixed(3)+' s'
  stats[1].textContent=s.toFixed(1)+' m/s'
  stats[2].textContent=(winding?0:(a-release.a)/rad).toFixed(1)+'°'
+ // Scale the tracking distance with the shorter edge on portrait screens.
+ if(view===5){
+  const radius=1.05/Math.min(1,camera.aspect)
+  const theta=yaw-.48
+  camera.position.set(x+radius*Math.sin(theta),y+.12*radius,radius*Math.cos(theta))
+  camera.lookAt(x,y,0)
+  renderer.render(scene,camera)
+  return
+ }
  const r=view===0?Math.max(3,(d+1)*(.36+1.22/Math.min(camera.aspect,1.65))):view===1?.72:view===3?Math.max(1.85,1.55/camera.aspect):2.3
  const u=view===0?(d-.8)*.5:view===1?x:view===3?-.29:d,h=view===1?y:view===3?1.66:1.45
  if(view===4){
@@ -199,7 +208,7 @@ function draw(){
 document.querySelectorAll('nav button').forEach((button,i)=>button.onclick=()=>{
  $('nav .active').classList.remove('active')
  button.classList.add('active')
- view=i
+ view=i===0?5:i-1
  yaw=0
  draw()
 })

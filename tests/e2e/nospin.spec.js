@@ -14,3 +14,25 @@ test('Mobile throw brings the canvas back into view', async ({ page }) => {
   await expect(page.locator('#go')).toBeInViewport();
   await expect(page.locator('#go')).toHaveText('Hodit znovu', {timeout: 15000});
 });
+
+test('Flight stays centered on a high-density phone display', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({baseURL, viewport: {width: 390, height: 844}, deviceScaleFactor: 3});
+  await page.goto('src/nospin.html');
+  await page.waitForFunction(() => document.querySelector('canvas').width > 390);
+  for (const fraction of [0, .5, 1]) {
+    const [dx, dy] = await page.evaluate(f => {
+      index = Math.floor((frames.length - 1) * f);
+      draw();
+      const point = knife.position.clone().project(camera);
+      const rect = canvas.getBoundingClientRect();
+      const stage = document.querySelector('#stage').getBoundingClientRect();
+      return [
+        rect.x + rect.width * (1 + point.x) / 2 - stage.x - stage.width / 2,
+        rect.y + rect.height * (1 - point.y) / 2 - stage.y - stage.height / 2
+      ];
+    }, fraction);
+    expect(Math.abs(dx)).toBeLessThan(1);
+    expect(Math.abs(dy)).toBeLessThan(1);
+  }
+  await page.close();
+});
