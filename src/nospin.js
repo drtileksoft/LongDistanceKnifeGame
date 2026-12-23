@@ -66,7 +66,7 @@ const links=[.31,.26,.14].map((length,i)=>{
  const group=new T.Group()
  scene.add(group)
  const radius=[.054,.042,.031][i]
- mesh(group,new T.CylinderGeometry(radius*.8,radius,i===2?.075:length,20),i?0xd99b70:0x237789,i===2?.0375:length/2,0,0).rotation.z=-Math.PI/2
+ mesh(group,new T.CylinderGeometry(radius*.8,radius,i===2?.032:length,20),i?0xd99b70:0x237789,i===2?.016:length/2,0,0).rotation.z=-Math.PI/2
  mesh(group,new T.SphereGeometry(radius*1.08,20,14),0xff922e,0,0,0)
  return {group,length}
 })
@@ -76,21 +76,39 @@ function oval(x,y,z,w,h,r,color=0xe8ae82){
  m.scale.set(w,h,r)
  return m
 }
-oval(.051,-.004,-.017,.046,.033,.014)
-for(let i=0;i<3;i++)oval(.032+i*.017,-.007,.009,.009,.021,.009)
-oval(.064,.003,.017,.028,.011,.009,0xf0ba92).rotation.z=.25
-const pointer=oval(0,0,0,1,.009,.009)
-const fingertip=oval(0,0,0,.011,.009,.009,0xf6c098)
+oval(.047,-.004,-.016,.052,.034,.018)
+oval(.037,-.013,.007,.038,.023,.016)
+function digit(radius, color){
+ const segments=Array.from({length:3},(_,i)=>{
+  const r=radius*(1-.1*i)
+  return mesh(palm,new T.CapsuleGeometry(r,.018,8,14),color,0,0,0)
+ })
+ return points=>segments.forEach((segment,i)=>{
+  const start=new T.Vector3(...points[i])
+  const end=new T.Vector3(...points[i+1])
+  segment.position.copy(start).lerp(end,.5)
+  const axis=end.sub(start)
+  segment.scale.y=axis.length()/.018
+  segment.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize())
+ })
+}
+const fingers=[0,1,2].map(i=>digit(.008-i*.0006,0xe2a479))
+const thumb=digit(.011,0xf0b389)
+const pointer=digit(.0085,0xf0b389)
 function placeFinger(){
  const extended=$('#grip').selectedIndex===0
  const offset=extended?+$('#finger').value/1000:-.062
  const x=.14+offset
- const y=extended?.016:.003
- const dx=x-.046,dy=y-.025
- pointer.position.set(.046+dx/2,.025+dy/2,0)
- pointer.scale.x=Math.hypot(dx,dy)/2+.004
- pointer.rotation.z=Math.atan2(dy,dx)
- fingertip.position.set(x,y,0)
+ const y=extended?.014:.003
+ const base=x-.088
+ pointer([[base,.014,-.013],[base+.035,.025,-.005],[x-.024,.022,0],[x,y,0]])
+ thumb([[.023,-.014,.012],[.046,-.019,.021],[.061,-.008,.020],[.087,.002,.012]])
+ fingers.forEach((set,i)=>{
+  const h=-.012-i*.012
+  const reach=.154-.012*i
+  set(extended?[[.055,h,-.016],[.094,h-.007,-.014],[reach-.023,h-.017,-.011],[reach,h-.028,-.008]]:
+   [[.046+i*.016,-.013,-.014],[.048+i*.016,-.022,0],[.049+i*.016,-.011,.009],[.05+i*.016,.003,.009]])
+ })
  $('#finger').disabled=!extended
  $('#pad').style.visibility=extended?'visible':'hidden'
 }
@@ -169,6 +187,7 @@ function draw(){
   const radius=.40/Math.min(1,camera.aspect)
   camera.position.set(hand.x+radius*Math.sin(yaw),hand.y+.08, radius*Math.cos(yaw))
   camera.lookAt(hand.x,hand.y,0)
+  camera.rotateZ(-.52)
   renderer.render(scene,camera)
   return
  }
