@@ -1,22 +1,32 @@
 <!doctype html><html lang="cs"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>No-spin 3D</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101617;color:#f4f6ee;font:15px system-ui}header,main{max-width:1450px;margin:auto;padding:20px 4%;display:flex;align-items:center;justify-content:space-between}header{font-weight:800;letter-spacing:2px}a,output,b{color:#ffad57}a{font-size:13px;letter-spacing:0}main{align-items:flex-start;gap:18px;padding-top:0}section,aside{border:1px solid #374244;border-radius:18px;overflow:hidden;background:#1a2224}section{position:relative;flex:1;min-height:600px;height:80vh;position:sticky;top:10px}canvas{position:absolute;inset:0;touch-action:none;cursor:grab}nav,footer,#result{position:absolute;left:16px;right:16px;display:flex;gap:6px}nav{top:16px}footer{bottom:16px;justify-content:space-around;padding:14px;background:#101617df;border-radius:12px;font-size:12px}b{display:block;font-size:20px;font-variant-numeric:tabular-nums}#result{bottom:105px;justify-content:center;text-shadow:0 1px 5px black;font-weight:bold}aside{width:335px;padding:22px}h1{font-size:32px;margin:0}small,p{color:#afbfbe;font-size:13px}label{display:block;margin:22px 0 9px;font-weight:600}output{float:right}button,select{background:#293436;color:white;border:1px solid #455254;padding:11px;border-radius:9px;font-weight:bold;cursor:pointer}button:hover,button.active{border-color:#ffad57;color:#ffad57}input,select,#go{width:100%;accent-color:#ffa74a;margin:0}#go{background:#ffab54;color:#191c1c;font-size:18px;margin:18px 0 8px}svg{width:100%;background:#101719;border-radius:10px;touch-action:none;cursor:ew-resize}#slow{width:auto} @media(max-width:800px){main{display:block}section{position:relative;top:0;min-height:380px;height:45vh}aside{width:auto;margin-top:10px}nav button{padding:8px}header{font-size:13px}}
+article{flex:1;min-width:0;position:sticky;top:8px}section{position:relative;top:0;height:76svh;min-height:360px}#go{margin:8px 0 0;min-height:50px}
+@media(max-width:800px){article{position:static}section{height:55svh;min-height:0}nav{left:7px;right:7px;gap:4px}nav button{padding:8px 4px;font-size:11px}footer{bottom:6px;left:6px;right:6px;padding:6px}b{font-size:16px}#result{bottom:64px}aside{padding:16px}}
+@media(max-height:480px){section{height:74svh;min-height:0}}
 </style>
 <header>◢ &nbsp; BLADE THROWERS <a href="../index.html">← Pravidla hry</a></header>
-<main><section id="stage"><canvas></canvas><nav><button class="active">Dráha</button><button>Za nožem</button><button>Terč</button></nav><div id="result"></div><footer><div>Čas letu<b></b></div><div>Rychlost<b></b></div><div>Rotace<b></b></div></footer></section>
+<main><article><section id="stage"><canvas></canvas><nav><button class="active">Dráha</button><button>Za nožem</button><button>Terč</button><button>Paže</button><button>Úchop</button></nav><div id="result"></div><footer><div>Čas letu<b></b></div><div>Rychlost<b></b></div><div>Rotace<b></b></div></footer></section><button id="go">Hodit</button></article>
 <aside><small>TRÉNINK &nbsp; / &nbsp; 3D</small><h1>No-spin</h1><strong>Arrow Original</strong> · 235 g · 250 mm · tl. 6 mm
 <label for="distance">Vzdálenost <output></output></label><input id="distance" type=range min=2 max=15 step=.1 value=3>
-<label for="grip">Úchop</label><select id="grip"><option>Palcový · ukazovák na hřbetu</option><option>Kladivový</option><option>Špetkový</option></select>
-<label for="finger">Prst vůči těžišti <output></output></label>
+<label for="grip">Úchop</label><select id="grip"><option>Ukazovák na hřbetu u těžiště</option><option>Kladivový</option><option>Špetkový</option></select>
+<label for="finger">Ukazovák vůči těžišti <output></output></label>
 <svg viewBox="0 0 300 92"><polygon id="profile" fill="#c4ccd1"/><circle id="hole" cy="54" r="3.5" fill="#101719"/><path stroke="#ffad57" stroke-dasharray="3 3" d="M150 8V89"/><circle cx="150" cy="54" r="5" fill="#ffad57"/><rect id="pad" x="-10" width="20" height="42" rx="10" fill="#efbb91"/><text x="157" y="85" fill="white" font-size="11">Těžiště</text></svg>
 <input id="finger" type=range min=-60 max=60 value=0>
 <label for="speed">Rychlost hodu <output></output></label><input id="speed" type=range min=9 max=24 step=.5 value=16>
+<h3>Poloha při vypuštění</h3>
+<p>V pohledu Paže uvidíš nastavenou polohu před spuštěním. Oranžové body označují klouby.</p>
+<label for="shoulder">Rameno <output></output></label><input id="shoulder" type="range" min="-25" max="15" value="-10">
+<label for="elbow">Loket <output></output></label><input id="elbow" type="range" min="0" max="45" value="10">
+<label for="wrist">Zápěstí <output></output></label><input id="wrist" type="range" min="-30" max="30" value="0">
+<p>Rameno měří sklon paže vůči vodorovné rovině. Loket udává ohnutí od natažení, zápěstí odchylku ruky od předloktí. Kladný úhel směřuje vzhůru.</p>
+<button id="reset">Výchozí poloha paže</button>
 <label><input type=checkbox id="slow" checked> Zpomaleně × 0,2</label>
-<button id="go">Hodit &nbsp; ↗</button>
-<p>Tažením otočíte kameru. Úhel výhozu se automaticky přizpůsobuje vzdálenosti. </p>
+
+<p>Tažením otočíte kameru. Směr rychlosti se automaticky přizpůsobuje vzdálenosti. Poloha paže určuje místo vypuštění a sklon nože. </p>
 <details open><summary>První pokus v simulaci</summary>
-<p>U palcového úchopu leží ukazovák na hřbetu u těžiště. Při vypuštění pomáhá omezit rotaci. No-spin připouští malé pootočení nože.</p>
+<p>Pohyb vychází z varianty Mumyou-Ryu. Zápěstí se při výchozím nastavení pohybuje společně s předloktím. Úhly a časování jsou ilustrativní. U palcového úchopu leží ukazovák na hřbetu u těžiště. Při vypuštění pomáhá omezit rotaci. No-spin připouští malé pootočení nože.</p>
 <p>Začni na 3 m s prstem na oranžové značce. Přepni na „Za nožem“ a sleduj rotaci. Pak posuň prst a porovnej úhel dopadu při stejné rychlosti a vzdálenosti.</p>
 <p>Těžiště přibližně <span id="balance"></span> od konce rukojeti vychází z odhadu profilu. Účinky úchopu a prstu nejsou změřené. Model sleduje rotaci v jedné rovině a nepočítá průnik do dřeva.</p>
 <small><a href="https://throwingzone.fr/en/throwing-knives/54-63-arrow-original.html">Arrow Original</a> · <a href="https://www.wikihow.com/Throw-a-Knife-Without-It-Spinning">Technika úchopu</a></small></details></aside></main>
-<script src="../assets/three.min.js"></script><script src="nospin.js"></script></html>
+<script src="../assets/three.min.js"></script><script src="nospin.js?v=arm1"></script></html>

@@ -60,27 +60,82 @@ const trail=new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({color:0xf
 scene.add(trail)
 let frames,index=0,playing=false,view=0,yaw=0,d
 const dt=.001,stats=document.querySelectorAll('b')
+const rad=Math.PI/180
+const joints=['shoulder','elbow','wrist'].map(id=>$('#'+id))
+const links=[.31,.26,.14].map((length,i)=>{
+ const group=new T.Group()
+ scene.add(group)
+ const radius=[.054,.042,.031][i]
+ mesh(group,new T.CylinderGeometry(radius*.8,radius,i===2?.075:length,20),i?0xd99b70:0x237789,i===2?.0375:length/2,0,0).rotation.z=-Math.PI/2
+ mesh(group,new T.SphereGeometry(radius*1.08,20,14),0xff922e,0,0,0)
+ return {group,length}
+})
+const palm=links[2].group
+function oval(x,y,z,w,h,r,color=0xe8ae82){
+ const m=mesh(palm,new T.SphereGeometry(1,24,16),color,x,y,z)
+ m.scale.set(w,h,r)
+ return m
+}
+oval(.051,-.004,-.017,.046,.033,.014)
+for(let i=0;i<3;i++)oval(.032+i*.017,-.007,.009,.009,.021,.009)
+oval(.064,.003,.017,.028,.011,.009,0xf0ba92).rotation.z=.25
+const pointer=oval(0,0,0,1,.009,.009)
+const fingertip=oval(0,0,0,.011,.009,.009,0xf6c098)
+function placeFinger(){
+ const extended=$('#grip').selectedIndex===0
+ const offset=extended?+$('#finger').value/1000:-.062
+ const x=.14+offset
+ const y=extended?.016:.003
+ const dx=x-.046,dy=y-.025
+ pointer.position.set(.046+dx/2,.025+dy/2,0)
+ pointer.scale.x=Math.hypot(dx,dy)/2+.004
+ pointer.rotation.z=Math.atan2(dy,dx)
+ fingertip.position.set(x,y,0)
+ $('#finger').disabled=!extended
+ $('#pad').style.visibility=extended?'visible':'hidden'
+}
+let release
+function pose(progress,render=false){
+ let x=-.70,y=1.55,a=0
+ links.forEach(({group,length},i)=>{
+  const goal=+joints[i].value
+  a+=rad*(goal+([0,90,goal][i]-goal)*(1-progress))
+  if(render){
+   group.position.set(x,y,0)
+   group.rotation.z=a
+  }
+  x+=length*Math.cos(a)
+  y+=length*Math.sin(a)
+ })
+ return {x,y,a}
+}
+$('#reset').onclick=()=>{
+ joints.forEach(el=>el.value=el.defaultValue)
+ prepare()
+}
 function prepare(){
  playing=false
  index=0
+ placeFinger()
+ release=pose(1)
  d=+$('#distance').value
  target.position.x=d
  const f=+$('#finger').value,v=+$('#speed').value
  $('#pad').setAttribute('transform','translate('+(150+f)+' 1)')
- document.querySelectorAll('output').forEach((o,i)=>o.value=[d.toFixed(1)+' m',(f>0?'+':'')+f+' mm',v+' m/s'][i])
+ document.querySelectorAll('output').forEach((o,i)=>o.value=[d.toFixed(1)+' m',(f>0?'+':'')+f+' mm',v+' m/s',...joints.map(el=>el.value+'°')][i])
  // Profile inertia, transverse finger impulse and residual wrist rotation.
  const [wrist,impulse]=[[-.48,.085],[-3.4,.03],[-1.65,.12]][$('#grip').selectedIndex]
- const omega=wrist+f*.001*impulse/inertia
- const angle=.5*Math.asin(Math.min(1,9.81*d/v**2))
- let vx=v*Math.cos(angle),vy=v*Math.sin(angle),x=0,y=1.5
+ const omega=wrist+($('#finger').disabled?0:f*.001*impulse/inertia)
+ const angle=.5*Math.asin(Math.min(1,9.81*(d-release.x)/v**2))
+ let vx=v*Math.cos(angle),vy=v*Math.sin(angle),x=release.x,y=release.y
  frames=[]
  for(let i=0;i<4000;i++){
-  const t=i*dt,a=omega*t,s=Math.hypot(vx,vy),c=Math.cos(a)
+  const t=i*dt,a=release.a+omega*t,s=Math.hypot(vx,vy),c=Math.cos(a)
   const end=c>=0?tip:-butt
   const edge=y+end*Math.sin(a)
   let result=''
   if(x+end*c>=d && Math.abs(edge-1.5)<=.6){
-   result=Math.abs(a)>170*Math.PI/180?'Překročena rotace 170°':c>.866?'Zásah špičkou':'Odraz od terče'
+   result=Math.abs(a-release.a)>170*Math.PI/180?'Překročena rotace 170°':c>.866?'Zásah špičkou':'Odraz od terče'
   }else if(y<=.02+Math.max(butt*Math.sin(a),-tip*Math.sin(a))||x>d+.2)result='Mimo terč'
   frames.push({x,y,a,s,t,result})
   if(result)break
@@ -93,21 +148,31 @@ function prepare(){
  }
  trail.geometry.dispose()
  trail.geometry=new T.BufferGeometry().setFromPoints(frames.map(p=>new T.Vector3(p.x,p.y,0)))
- $('#go').textContent='Hodit ↗'
+ $('#go').textContent='Hodit'
  draw()
 }
 function draw(){
- const {x,y,a,s,t,result}=frames[Math.floor(index)]
+ const winding=index<0
+ const progress=winding?1+index/300:1
+ const hand=pose(progress*progress,true)
+ const {x,y,a,s,t,result}=winding?{...hand,s:0,t:0,result:'Nápřah'}:frames[Math.floor(index)]
  knife.position.set(x,y,0)
  knife.rotation.z=a
- trail.geometry.setDrawRange(0,Math.floor(index)+1)
+ trail.geometry.setDrawRange(0,Math.max(0,Math.floor(index)+1))
  $('#result').textContent=result
  stats[0].textContent=t.toFixed(3)+' s'
  stats[1].textContent=s.toFixed(1)+' m/s'
- stats[2].textContent=(a*180/Math.PI).toFixed(1)+'°'
- const r=view===0?Math.max(3,d*(.36+1.22/Math.min(camera.aspect,1.65))):view===1?.72:2.3
- const u=view===0?d*.5:view===1?x:d,h=view===1?y:1.35
- const theta=yaw+[-.53,-1.16,-1.34][view]
+ stats[2].textContent=(winding?0:(a-release.a)/rad).toFixed(1)+'°'
+ const r=view===0?Math.max(3,(d+1)*(.36+1.22/Math.min(camera.aspect,1.65))):view===1?.72:view===3?Math.max(1.85,1.55/camera.aspect):2.3
+ const u=view===0?(d-.8)*.5:view===1?x:view===3?-.29:d,h=view===1?y:view===3?1.66:1.45
+ if(view===4){
+  const radius=.40/Math.min(1,camera.aspect)
+  camera.position.set(hand.x+radius*Math.sin(yaw),hand.y+.08, radius*Math.cos(yaw))
+  camera.lookAt(hand.x,hand.y,0)
+  renderer.render(scene,camera)
+  return
+ }
+ const theta=yaw+[-.35,-1.16,-1.34,0][view]
  camera.position.set(u+r*Math.sin(theta),h+r*(view===0?.28:.15),r*Math.cos(theta))
  camera.lookAt(u,h,0)
  renderer.render(scene,camera)
@@ -124,7 +189,7 @@ canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)){yaw-=e.moveme
 const svg=$('svg')
 svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId);svg.onpointermove(e)}
 svg.onpointermove=e=>{
- if(svg.hasPointerCapture(e.pointerId)){
+ if(!$('#finger').disabled&&svg.hasPointerCapture(e.pointerId)){
   $('#finger').value=((e.clientX-svg.getBoundingClientRect().left)/svg.clientWidth-.5)*300
   prepare()
  }
@@ -136,11 +201,12 @@ function tick(now){
  index=Math.min(frames.length-1,index+Math.max(0,now-last)*($('#slow').checked?.2:1))
  last=now
  draw()
- if(index===frames.length-1){playing=false;$('#go').textContent='Hodit znovu ↗'}
+ if(index===frames.length-1){playing=false;$('#go').textContent='Hodit znovu'}
  else request=requestAnimationFrame(tick)
 }
 $('#go').onclick=()=>{
- if(index===frames.length-1)index=0
+ if(!playing && matchMedia('(max-width:800px)').matches)$('article').scrollIntoView({block:'start'})
+ if(index===frames.length-1||index===0)index=-300
  cancelAnimationFrame(request)
  playing=!playing
  $('#go').textContent=playing?'Pozastavit':'Pokračovat'
