@@ -95,14 +95,14 @@ function digit(radius, color){
 const fingers=[0,1,2].map(i=>digit(.008-i*.0006,0xe2a479))
 const thumb=digit(.011,0xf0b389)
 const pointer=digit(.0085,0xf0b389)
-function placeFinger(){
+function placeFinger(open=0){
  const extended=$('#grip').selectedIndex===0
  const offset=extended?+$('#finger').value/1000:-.062
  const x=.14+offset
- const y=extended?.014:.003
- const base=x-.088
+ const y=(extended?.015:.003)+open*.024
+ const base=.046
  pointer([[base,.014,-.013],[base+.035,.025,-.005],[x-.024,.022,0],[x,y,0]])
- thumb([[.023,-.014,.012],[.046,-.019,.021],[.061,-.008,.020],[.087,.002,.012]])
+ thumb([[.023,-.014,.012],[.046,-.019,.021],[.061,-.008,.020],[.087,.002-open*.02,.012+open*.016]])
  fingers.forEach((set,i)=>{
   const h=-.012-i*.012
   const reach=.154-.012*i
@@ -112,20 +112,81 @@ function placeFinger(){
  $('#finger').disabled=!extended
  $('#pad').style.visibility=extended?'visible':'hidden'
 }
-// Prescribed planar arm motion. Coordinates are shoulder translation,
- // upper-arm, forearm and hand absolute angles. Time in seconds.
+// Reduced lower body: horizontal ground impulse and two yaw inertias.
+// Equal and opposite spring/damper torques transfer momentum to the chest.
+function bodyMotion(rate,drive){
+ const samples=[]
+ let x=-.94,v=0,hip=-.45,chest=-.45,wp=0,wc=0
+ const pulse=(t,start,width)=>t>start&&t<start+width?Math.sin(Math.PI*(t-start)/width)**2:0
+ for(let i=0;i<=600;i++){
+  const t=i*.001-.27
+  samples.push({x,hip,chest,v,wc})
+  const push=drive*pulse(t,-.25,.185)
+  const brake=pulse(t,-.065,.16)
+  const transfer=160*(hip-chest)+14*(wp-wc)/rate
+  const ground=740*push-1100*brake*v/rate
+  const h=.001/rate
+  v+=ground*rate*rate*h/74
+  wp+=(84*push-37*brake*wp/rate-transfer)*rate*rate*h/.95
+  wc+=(transfer-28*brake*wc/rate)*rate*rate*h/1.3
+  x+=h*v
+  hip+=h*wp
+  chest+=h*wc
+ }
+ return t=>{
+  const u=Math.max(0,Math.min(599.999,270+t*1000))
+  const k=Math.floor(u),p=samples[k],q=samples[k+1]
+  const lerp=key=>p[key]+(q[key]-p[key])*(u-k)
+  return {x:lerp('x'),hip:lerp('hip'),chest:lerp('chest'),wc:lerp('wc')}
+ }
+}
+const body=new T.Group()
+scene.add(body)
+const torso=mesh(body,new T.CylinderGeometry(.185,.135,.54,16),0x226372,0,0,0)
+const head=mesh(body,new T.SphereGeometry(.119,20,16),0xd99b70,0,0,0)
+const belt=box(body,0,0,0,.24,.14,.34,0x263344)
+const chestBar=box(body,0,0,0,.13,.09,.38,0x328c92)
+const legs=[-1,1].map(side=>[0,1].map(()=>mesh(body,new T.CylinderGeometry(.063,.083,1,12),0x324657,0,0,0)))
+function showBody(p,t){
+ const V=T.Vector3
+ torso.position.set(p.x,1.235,-.18)
+ torso.scale.set(.73,1,1)
+ torso.rotation.y=p.chest
+ head.position.set(p.x+.035,1.72,-.18)
+ belt.position.set(p.x,.95,-.18)
+ belt.rotation.y=p.hip
+ chestBar.position.set(p.x,1.47,-.18)
+ chestBar.rotation.y=p.chest
+ legs.forEach((parts,i)=>{
+  const side=i*2-1
+  const hip=new V(p.x+.1*side*Math.sin(p.hip),.94,-.18+.1*side*Math.cos(p.hip))
+  const step=Math.max(0,Math.min(1,(t+.25)/.17))
+  const foot=new V(i?-.79+.34*step:-1.15,.055+(i?.09*Math.sin(step*Math.PI):0),-.18+.14*side)
+  const knee=hip.clone().lerp(foot,.5)
+  knee.x+=Math.sqrt(Math.max(.003,.49**2-hip.distanceToSquared(foot)/4))
+  const points=[hip,knee,foot]
+  parts.forEach((part,j)=>{
+   const axis=points[j+1].clone().sub(points[j])
+   part.position.copy(points[j]).lerp(points[j+1],.5)
+   part.scale.y=axis.length()
+   part.quaternion.setFromUnitVectors(new V(0,1,0),axis.normalize())
+  })
+ })
+}
 let release, duration, motion, contact
-function buildMotion(effort, grip, finger){
+function buildMotion(effort, grip){
  const [upper,bend,flex]=joints.map(el=>+el.value*rad)
  const fore=upper+bend
- const end=[-.57,upper,fore,fore+flex]
+ const end=[upper,fore,fore+flex]
  const rate=effort/100
- const start=[-.83,-38*rad,106*rad,85*rad]
- const rest=[-.74,-32*rad,75*rad,52*rad]
+ const bodyAt=bodyMotion(rate,+$('#drive').value/100)
+ const start=[-38*rad,106*rad,85*rad]
+ const rest=[-32*rad,75*rad,52*rad]
  // The grip changes how much of the forearm turn reaches the hand.
  const transmission=[.035,.24,.13][grip]
- const spin=-24*transmission+(grip===0?finger*.001*.045/inertia:0)
- const slope=[2.6,10.5,-24,spin]
+ const spin=-24*transmission
+ const transfer=bodyAt(-.055).wc
+ const slope=[8+.6*transfer,-18-1.6*transfer,spin]
  duration=Math.round(270/rate)
  return function(seconds,render=false){
   const time=seconds*rate
@@ -133,7 +194,7 @@ function buildMotion(effort, grip, finger){
   const q=end.map((value,i)=>{
    if(time>=0){
     // Smooth braking with continued motion after separation.
-    const stop=[.085,.07,.072,.08][i]
+    const stop=[.07,.072,.08][i]
     const t=Math.min(time,stop)
     return value+slope[i]*t*(1-t/(2*stop))
    }
@@ -142,11 +203,19 @@ function buildMotion(effort, grip, finger){
     return rest[i]+(start[i]-rest[i])*u*u*(3-2*u)
    }
    const u=1+time/.08
-   return start[i]+(value-start[i])*u*u*(3-2*u)+slope[i]*.08*u*u*(u-1)
+   // Smooth the wrist acceleration before the fingers let go.
+   const curve=start[i]+(value-start[i])*u*u*(3-2*u)+slope[i]*.08*u*u*(u-1)
+   const curvature=6*(start[i]-value)+4*.08*slope[i]
+   return i===2?curve-.5*curvature*u**3*(1-u)**2:curve
   })
-  x=q[0]
+  const base=bodyAt(time)
+  x=base.x+.19*Math.sin(base.chest)
+  if(render){
+   showBody(base,time)
+   placeFinger(Math.min(1,Math.max(0,time/.034)))
+  }
   links.forEach(({group,length},i)=>{
-   a=q[i+1]
+   a=q[i]
    if(render){
     group.position.set(x,y,0)
     group.rotation.z=a
@@ -154,13 +223,19 @@ function buildMotion(effort, grip, finger){
    x+=length*Math.cos(a)
    y+=length*Math.sin(a)
   })
-  return {x,y,a}
+  return {x,y,a,base}
  }
 }
 // Compliant grasp. Translational and torsional spring-dampers represent
 // the combined contact of the palm and fingers. Integrate at 10 kHz.
 function heldStates(){
  const states=[]
+ const extended=$('#grip').selectedIndex===0
+ const offset=+$('#finger').value/1000
+ const pressure=+$('#pressure').value/100
+ const radius=.009
+ let normal=0, fingerMoment=0
+
  const steps=10,h=dt/steps,g=9.81
  const stiffness=55000, damping=1.6*Math.sqrt(stiffness*mass)
  const twist=120, rotationalDamping=1.6*Math.sqrt(twist*inertia)
@@ -172,9 +247,34 @@ function heldStates(){
   let fx=0,fy=mass*g
   if(i>-duration) for(let j=1;j<=steps;j++){
    const next=motion((i-1)*dt+j*h)
-   fx=stiffness*(hand.x-x)+damping*((next.x-hand.x)/h-vx)
-   fy=stiffness*(hand.y-y)+damping*((next.y-hand.y)/h-vy)
-   const torque=twist*(hand.a-a)+rotationalDamping*((next.a-hand.a)/h-omega)
+   const time=(i-1)*dt+j*h
+   const remaining=Math.max(0,-time)
+   const hold=Math.min(1,remaining/.002)
+   fx=hold*(stiffness*(hand.x-x)+damping*((next.x-hand.x)/h-vx))
+   fy=hold*(stiffness*(hand.y-y)+damping*((next.y-hand.y)/h-vy))
+   let torque=hold*(twist*(hand.a-a)+rotationalDamping*((next.a-hand.a)/h-omega))
+   // Unilateral fingertip contact on the spine. Resolve the pad in the
+   // knife frame and use relative velocity at the actual contact point.
+   if(extended && pressure>0){
+    const c=Math.cos(a),s=Math.sin(a)
+    const px=hand.x+offset*Math.cos(hand.a)-radius*Math.sin(hand.a)
+    const py=hand.y+offset*Math.sin(hand.a)+radius*Math.cos(hand.a)
+    const lever=(px-x)*c+(py-y)*s
+    const gap=(py-y)*c-(px-x)*s-radius
+    const wx=(next.a-hand.a)/h
+    const ux=(next.x-hand.x)/h-wx*(py-hand.y)-vx
+    const uy=(next.y-hand.y)/h+wx*(px-hand.x)-vy
+    const vn=uy*c-ux*s-omega*lever
+    const slip=ux*c+uy*s+omega*radius
+    const depth=.00065*pressure*Math.min(1,remaining/.0015)-gap
+    normal=depth>0 && lever>=-butt && lever<=tip ?
+     Math.min(1,remaining/.001)*Math.max(0,8000*depth-4*vn):0
+    const friction=.38*normal*Math.tanh(slip/.06)
+    fx+=normal*s+friction*c
+    fy+=-normal*c+friction*s
+    fingerMoment=-lever*normal-radius*friction
+    torque+=fingerMoment
+   }
    const dx=h*(vx+.5*h*fx/mass)
    const dy=h*(vy+.5*h*(fy/mass-g))
    const da=h*(omega+.5*h*torque/inertia)
@@ -187,7 +287,7 @@ function heldStates(){
    omega+=h*torque/inertia
    hand=next
   }
-  states.push({x,y,a,vx,vy,omega,work,force:Math.hypot(fx,fy),s:Math.hypot(vx,vy),t:i*dt,result:i<-duration*80/270?'Nápřah':'Záběr'})
+  states.push({normal,fingerMoment,x,y,a,vx,vy,omega,work,force:Math.hypot(fx,fy),s:Math.hypot(vx,vy),t:i*dt,result:i<-.72*duration?'Odraz':i<-.42*duration?'Rotace trupu':i<-.25*duration?'Nápřah':'Záběr'})
  }
  return states
 }
@@ -205,7 +305,8 @@ function prepare(){
  const f=+$('#finger').value,v=+$('#speed').value
  $('#pad').setAttribute('transform','translate('+(150+f)+' 1)')
  document.querySelectorAll('output').forEach((o,i)=>o.value=[d.toFixed(1)+' m',(f>0?'+':'')+f+' mm',v+' %',...joints.map(el=>el.value+'°')][i])
- motion=buildMotion(v,$('#grip').selectedIndex,f)
+ motion=buildMotion(v,$('#grip').selectedIndex)
+ $('#pressure').disabled=$('#finger').disabled
  contact=heldStates()
  release=contact.at(-1)
  let {vx,vy,x,y,omega}=release
@@ -229,6 +330,8 @@ function prepare(){
  }
  trail.geometry.dispose()
  trail.geometry=new T.BufferGeometry().setFromPoints(frames.map(p=>new T.Vector3(p.x,p.y,0)))
+ $('#timeline').min=-duration
+ $('#timeline').max=frames.length-1
  $('#go').textContent='Hodit'
  draw()
 }
@@ -238,6 +341,12 @@ function draw(){
  const hand=motion(sample*dt,true)
  const state=winding?contact[sample+duration]:frames[sample]
  const {x,y,a,s,t,result}=state
+ $('#timeline').value=sample
+ $('#moment').textContent=(sample>0?'+':'')+sample+' ms'
+ $('#contact').textContent='Ukazovák '+(state.normal||0).toFixed(1)+' N · Moment '+(state.fingerMoment||0).toFixed(3)+' N·m'
+ $('#driveLabel').textContent=$('#drive').value+' %'
+ $('#padLabel').textContent=$('#pressure').disabled?'—':$('#pressure').value+' %'
+ .hidden=view===6
  const energy=.5*(mass*s*s+inertia*state.omega**2)
  $('#physics').textContent='Energie '+energy.toFixed(1)+' J  ·  Síla ruky '+Math.round(state.force||0)+' N'
  knife.position.set(x,y,0)
@@ -248,6 +357,13 @@ function draw(){
  stats[1].textContent=s.toFixed(1)+' m/s'
  stats[2].textContent=(winding?0:(a-release.a)/rad).toFixed(1)+'°'
  // Scale the tracking distance with the shorter edge on portrait screens.
+ if(view===6){
+  const r=Math.max(3.9,2.4/camera.aspect)
+  camera.position.set(-.65+r*Math.sin(yaw),1.2,r*Math.cos(yaw))
+  camera.lookAt(-.65,1,0)
+  renderer.render(scene,camera)
+  return
+ }
  if(view===5){
   const radius=1.05/Math.min(1,camera.aspect)
   const theta=yaw-.48
@@ -257,7 +373,7 @@ function draw(){
   return
  }
  const r=view===0?Math.max(3,(d+1)*(.36+1.22/Math.min(camera.aspect,1.65))):view===1?.72:view===3?Math.max(1.85,1.55/camera.aspect):2.3
- const u=view===0?(d-.8)*.5:view===1?x:view===3?-.29:d,h=view===1?y:view===3?1.66:1.45
+ const u=view===0?(d-1.1)*.5:view===1?x:view===3?-.29:d,h=view===1?y:view===3?1.66:1.45
  if(view===4){
   const radius=.40/Math.min(1,camera.aspect)
   camera.position.set(hand.x+radius*Math.sin(yaw),hand.y+.08, radius*Math.cos(yaw))
@@ -274,7 +390,7 @@ function draw(){
 document.querySelectorAll('nav button').forEach((button,i)=>button.onclick=()=>{
  $('nav .active').classList.remove('active')
  button.classList.add('active')
- view=i===0?5:i-1
+ view=[5,0,1,2,3,4,6][i]
  yaw=0
  draw()
 })
@@ -290,6 +406,13 @@ svg.onpointermove=e=>{
 }
 document.querySelectorAll('input[type=range],select').forEach(el=>el.oninput=prepare)
 let last,request
+$('#timeline').oninput=()=>{
+ playing=false
+ cancelAnimationFrame(request)
+ index=+$('#timeline').value
+ $('#go').textContent=index===frames.length-1?'Hodit znovu':'Pokračovat'
+ draw()
+}
 function tick(now){
  if(!playing)return
  index=Math.min(frames.length-1,index+Math.max(0,now-last)*($('#slow').checked?.2:1))
@@ -300,7 +423,7 @@ function tick(now){
 }
 $('#go').onclick=()=>{
  if(!playing && matchMedia('(max-width:800px)').matches)$('article').scrollIntoView({block:'start'})
- if(index===frames.length-1||index===0)index=-duration
+ if(index===frames.length-1||(index===0&&$('#go').textContent==='Hodit'))index=-duration
  cancelAnimationFrame(request)
  playing=!playing
  $('#go').textContent=playing?'Pozastavit':'Pokračovat'

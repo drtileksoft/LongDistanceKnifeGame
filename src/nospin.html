@@ -4,15 +4,17 @@
 article{flex:1;min-width:0;position:sticky;top:8px}section{position:relative;top:0;height:76svh;min-height:360px}#go{margin:8px 0 0;min-height:50px}
 @media(max-width:800px){article{position:static}section{height:55svh;min-height:0}nav{flex-wrap:wrap;left:7px;right:7px;gap:4px}nav button{padding:8px 4px;font-size:11px}footer{bottom:6px;left:6px;right:6px;padding:6px}b{font-size:16px}#result{bottom:64px}aside{padding:16px}}
 @media(max-height:480px){section{height:74svh;min-height:0}}
-#physics{position:absolute;top:65px;left:0;right:0;text-align:center;color:white;font-size:13px;text-shadow:0 1px 3px #000;pointer-events:none}@media(max-height:480px){#physics{top:44px}}</style>
+#physics{position:absolute;top:65px;left:0;right:0;text-align:center;color:white;font-size:13px;text-shadow:0 1px 3px #000;pointer-events:none}@media(max-height:480px){#physics{top:44px}}.review{padding:0 6px}.review label{margin:4px 0}.review span,aside label span{float:right;color:#ffad57}nav{gap:3px;left:6px;right:6px}nav button{padding:8px 6px}@media(max-width:420px){nav button{font-size:10px;padding:8px 3px}}@media(min-width:801px){section{height:calc(100svh - 220px)}}</style>
 <header>◢ &nbsp; BLADE THROWERS <a href="../index.html">← Pravidla hry</a></header>
-<main><article><section id="stage"><canvas></canvas><nav><button class="active">Let</button><button>Dráha</button><button>Za nožem</button><button>Terč</button><button>Paže</button><button>Úchop</button></nav><div id="physics"></div><div id="result"></div><footer><div>Čas letu<b></b></div><div>Rychlost<b></b></div><div>Rotace<b></b></div></footer></section><button id="go">Hodit</button></article>
+<main><article><section id="stage"><canvas></canvas><nav><button class="active">Let</button><button>Dráha</button><button>Za nožem</button><button>Terč</button><button>Paže</button><button>Úchop</button><button>Tělo</button></nav><div id="physics"></div><div id="result"></div><footer><div>Čas letu<b></b></div><div>Rychlost<b></b></div><div>Rotace<b></b></div></footer></section><button id="go">Hodit</button><div class="review"><label for="timeline">Čas od vypuštění <span id="moment"></span></label><input id="timeline" type="range" step="1"><small id="contact"></small></div></article>
 <aside><small>TRÉNINK &nbsp; / &nbsp; 3D</small><h1>No-spin</h1><strong>Arrow Original</strong> · 235 g · 250 mm · tl. 6 mm
 <label for="distance">Vzdálenost <output></output></label><input id="distance" type=range min=2 max=15 step=.1 value=3>
 <label for="grip">Úchop</label><select id="grip"><option>Ukazovák na hřbetu u těžiště</option><option>Kladivový</option><option>Špetkový</option></select>
 <label for="finger">Ukazovák vůči těžišti <output></output></label>
 <svg viewBox="0 0 300 92"><polygon id="profile" fill="#c4ccd1"/><circle id="hole" cy="54" r="3.5" fill="#101719"/><path stroke="#ffad57" stroke-dasharray="3 3" d="M150 8V89"/><circle cx="150" cy="54" r="5" fill="#ffad57"/><rect id="pad" x="-10" width="20" height="42" rx="10" fill="#efbb91"/><text x="157" y="85" fill="white" font-size="11">Těžiště</text></svg>
 <input id="finger" type=range min=-60 max=60 value=0>
+<label for="pressure">Přítlak ukazováku <span id="padLabel"></span></label><input id="pressure" type="range" min="0" max="150" value="100" step="5">
+<label for="drive">Odraz zadní nohy <span id="driveLabel"></span></label><input id="drive" type="range" min="0" max="125" value="100" step="5">
 <label for="speed">Tempo pohybu paže <output></output></label><input id="speed" type=range min=60 max=135 step=5 value=100>
 <h3>Poloha při vypuštění</h3>
 <p>V pohledu Paže uvidíš nastavenou polohu před spuštěním. Oranžové body označují klouby.</p>
@@ -25,8 +27,8 @@ article{flex:1;min-width:0;position:sticky;top:8px}section{position:relative;top
 
 <p>Tažením otočíte kameru. Tempo a poloha kloubů určují pohyb ruky. Po uvolnění pokračuje nůž rychlostí a rotací získanou během záběru. Vzdálenost posouvá jen terč. Energie zahrnuje pohyb i rotaci nože. Síla udává výslednici kontaktu ruky s nožem. </p>
 <details open><summary>První pokus v simulaci</summary>
-<p>Pohyb vychází z varianty Mumyou-Ryu. Pohyb kloubů je předem daný. Úchop modelují pružiny a tlumení mezi rukou a nožem. Jejich tuhost a tlumení jsou odhady. Úhly a časování jsou ilustrativní. U palcového úchopu leží ukazovák na hřbetu u těžiště. Při vypuštění pomáhá omezit rotaci. No-spin připouští malé pootočení nože.</p>
+<p>Pohyb vychází z varianty Mumyou-Ryu. V pohledu Tělo sleduj odraz a rotaci pánve a hrudníku. Jejich pohyb řídí zjednodušený model s pružnou vazbou. Paže sleduje předepsanou dráhu ovlivněnou rychlostí trupu. Ukazovák působí tlakem a třením jen při dotyku. Procenta udávají poměr k výchozímu nastavení modelu. Jejich tuhost a tlumení jsou odhady. Úhly a časování jsou ilustrativní. U palcového úchopu leží ukazovák na hřbetu u těžiště. Při vypuštění pomáhá omezit rotaci. No-spin připouští malé pootočení nože.</p>
 <p>Začni na 3 m s prstem na oranžové značce. Přepni na „Za nožem“ a sleduj rotaci. Pak posuň prst a porovnej úhel dopadu při stejném tempu a vzdálenosti.</p>
 <p>Těžiště přibližně <span id="balance"></span> od konce rukojeti vychází z odhadu profilu. Účinky úchopu a prstu nejsou změřené. Model sleduje rotaci v jedné rovině a nepočítá průnik do dřeva.</p>
 <small><a href="https://throwingzone.fr/en/throwing-knives/54-63-arrow-original.html">Arrow Original</a> · <a href="https://www.wikihow.com/Throw-a-Knife-Without-It-Spinning">Technika úchopu</a></small></details></aside></main>
-<script src="../assets/three.min.js"></script><script src="nospin.js?v=motion1"></script></html>
+<script src="../assets/three.min.js"></script><script src="nospin.js?v=chain1"></script></html>

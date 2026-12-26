@@ -62,3 +62,33 @@ test('Contact work drives launch independently of the target', async ({page}) =>
   expect(check.distant).toEqual(check.initial);
   expect(check.slower[0]).toBeLessThan(check.initial[0]);
 });
+
+test('Leg drive and unilateral index contact affect the launch through separate paths', async ({page}) => {
+  await page.goto('src/nospin.html');
+  const data = await page.evaluate(() => {
+    const active = release.s;
+    const base = motion(-.1).base;
+    document.querySelector('#drive').value='0';
+    prepare();
+    const resting = release.s;
+    const moments = [-40,40].map(value=>{
+      document.querySelector('#finger').value=value;
+      prepare();
+      return contact.at(-7).fingerMoment;
+    });
+    const detached = release.normal;
+    document.querySelector('#pressure').value='0';
+    prepare();
+    return {active, resting, base, moments, detached,
+      unloaded:contact.every(p=>p.normal===0 && p.fingerMoment===0)};
+  });
+  expect(data.base.hip).toBeGreaterThan(data.base.chest);
+  expect(data.active).toBeGreaterThan(data.resting);
+  expect(data.moments[0]).toBeGreaterThan(0);
+  expect(data.moments[1]).toBeLessThan(0);
+  expect(data.detached).toBe(0);
+  expect(data.unloaded).toBe(true);
+  await page.getByRole('button',{name:'Tělo'}).click();
+  await page.locator('#timeline').fill('-6');
+  await expect(page.locator('#moment')).toHaveText('-6 ms');
+});
