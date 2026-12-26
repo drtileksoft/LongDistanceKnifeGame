@@ -346,7 +346,7 @@ function draw(){
  $('#contact').textContent='Ukazovák '+(state.normal||0).toFixed(1)+' N · Moment '+(state.fingerMoment||0).toFixed(3)+' N·m'
  $('#driveLabel').textContent=$('#drive').value+' %'
  $('#padLabel').textContent=$('#pressure').disabled?'—':$('#pressure').value+' %'
- .hidden=view===6
+ document.querySelector('#physics').hidden=view===6
  const energy=.5*(mass*s*s+inertia*state.omega**2)
  $('#physics').textContent='Energie '+energy.toFixed(1)+' J  ·  Síla ruky '+Math.round(state.force||0)+' N'
  knife.position.set(x,y,0)
